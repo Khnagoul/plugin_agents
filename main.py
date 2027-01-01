@@ -27,10 +27,24 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Moniteur d'agents Mistral en fenêtre locale")
     parser.add_argument("--headless", action="store_true", help="affiche le tableau en console sans fenêtre")
     parser.add_argument("--once", action="store_true", help="un seul rafraîchissement puis quitter")
+    parser.add_argument("--check", action="store_true", help="teste juste la clé API et quitte")
     parser.add_argument("--refresh", type=int, default=REFRESH_SECONDS, help="intervalle de rafraîchissement en secondes")
     args = parser.parse_args(argv)
 
     client = MistralClient()
+
+    if args.check:
+        if not client.api_key:
+            print("ECHEC: MISTRAL_API_KEY est vide dans l'environnement.")
+            print("  Lance d'abord:  $env:MISTRAL_API_KEY = \"ta-cle\"   (PowerShell)")
+            return 1
+        try:
+            client.check_key()
+            print("CLE OK: l'API Mistral repond (GET /v1/models).")
+            return 0
+        except MistralAPIError as exc:
+            print("ECHEC: %s" % exc)
+            return 1
 
     if args.headless:
         try:

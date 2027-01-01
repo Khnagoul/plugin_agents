@@ -1,9 +1,17 @@
-from mistral_client import MistralClient
+from mistral_client import MistralAPIError, MistralClient
 from models import build_rows
 
 
 def collect_rows(client, max_messages_per_conv=5):
-    agents = client.list_agents()
+    try:
+        agents = client.list_agents()
+    except MistralAPIError as exc:
+        raise MistralAPIError("appel /agents a échoué: %s" % exc) from exc
+    if not agents:
+        raise MistralAPIError(
+            "aucun agent côté API publique (GET /v1/agents vide). "
+            "Les agents créés dans Mistral Studio n'y sont pas visibles : crée un agent via console.mistral.ai ou POST /v1/agents."
+        )
     conversations = client.list_conversations()
     recent_by_agent = {}
     for conv in conversations:

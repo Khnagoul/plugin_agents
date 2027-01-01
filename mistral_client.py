@@ -45,11 +45,16 @@ class MistralClient:
             raise MistralAPIError("MISTRAL_API_KEY manquante")
         return http_get_json(url, self.api_key, self._opener)
 
+    def check_key(self):
+        return self._get("/models", {"page_size": 1})
+
     def list_agents(self):
         try:
             return self._list_agents_paginated()
-        except MistralAPIError:
-            return self._list_agents_legacy()
+        except MistralAPIError as exc:
+            if "404" in str(exc):
+                return self._list_agents_legacy()
+            raise
 
     def _list_agents_paginated(self):
         agents = []

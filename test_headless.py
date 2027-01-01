@@ -83,6 +83,8 @@ class FakeResponse:
 
 def fake_opener(request, timeout=15):
     url = request.full_url
+    if "/models" in url:
+        return FakeResponse({"data": [{"id": "mistral-medium-latest"}]})
     if "/agents/pages" in url or "/agents?" in url or url.endswith("/agents"):
         return FakeResponse(AGENTS)
     if "/messages" in url:
@@ -117,10 +119,27 @@ def main_test():
     main.MistralClient = lambda: client
     try:
         code = main.main(["--headless", "--once"])
+        assert code == 0
+        print("main --headless --once: OK (exit 0)")
+        code = main.main(["--check"])
+        assert code == 0
+        print("main --check (cle OK): OK (exit 0)")
+        main.MistralClient = lambda: MistralClient(api_key="", opener=fake_opener)
+        code = main.main(["--check"])
+        assert code == 1
+        print("main --check (cle vide): OK (exit 1)")
+        empty = dict(AGENTS, data=[])
+        def empty_opener(request, timeout=15):
+            url = request.full_url
+            if "/agents" in url:
+                return FakeResponse(empty)
+            return fake_opener(request, timeout)
+        main.MistralClient = lambda: MistralClient(api_key="fake", opener=empty_opener)
+        code = main.main(["--headless", "--once"])
+        assert code == 1
+        print("main --headless (0 agent API): OK (exit 1, message explicite)")
     finally:
         main.MistralClient = original
-    assert code == 0
-    print("main --headless --once: OK (exit 0)")
 
 
 if __name__ == "__main__":
