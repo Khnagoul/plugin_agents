@@ -1,0 +1,96 @@
+import argparse
+import sys
+import threading
+
+from mistral_client import MistralAPIError, MistralClient
+from monitor import collect_rows, render_text
+
+REFRESH_SECONDS = 10
+
+COLUMNS = (
+    ("name", "Agent", 180),
+    ("task", "Tâche en cours", 220),
+    ("last_message", "Dernier message", 320),
+    ("duration", "Durée", 90),
+    ("status", "Statut", 80),
+    ("updated", "Mise à jour", 90),
+)
+
+
+def run_once(client):
+    rows = collect_rows(client)
+    return rows
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Moniteur d'agents Mistral en fenêtre locale")
+    parser.add_argument("--headless", action="store_true", help="affiche le tableau en console sans fenêtre")
+    parser.add_argument("--once", action="store_true", help="un seul rafraîchissement puis quitter")
+    parser.add_argument("--refresh", type=int, default=REFRESH_SECONDS, help="intervalle de rafraîchissement en secondes")
+    args = parser.parse_args(argv)
+
+    client = MistralClient()
+
+    if args.headless:
+        try:
+            rows = run_once(client)
+        except MistralAPIError as exc:
+            print("Erreur API: %s" % exc)
+            return 1
+        print(render_text(rows))
+        return 0
+
+    import tkinter as tk
+    from tkinter import ttk
+
+    root = tk.Tk()
+    root.title("Moniteur d'agents Mistral")
+    root.geometry("1000x420")
+
+    status_var = tk.StringVar(value="chargement…")
+    tree = ttk.Treeview(root, columns=[c[0] for c in COLUMNS], show="headings")
+    for key, label, width in COLUMNS:
+        tree.heading(key, text=label)
+        tree.column(key, width=width, anchor="w")
+    tree.pack(fill="both", expand=True)
+    ttk.Label(root, textvariable=status_var, anchor="w").pack(fill="x")
+
+    def refresh():
+        def worker():
+            try:
+                rows = run_once(client)
+                error = None
+            except MistralAPIError as exc:
+                rows = []
+                error = str(exc)
+
+            def apply():
+                tree.delete(*tree.get_children())
+                for row in rows:
+                    tree.insert(
+                        "",
+                        "end",
+                        values=(row.name, row.task, row.last_message, row.duration, row.status, row.updated),
+                    )
+                if error:
+                    status_var.set("Erreur API: %s" % error)
+                else:
+                    from datetime import datetime
+
+                    status_var.set("%d agent(s) — rafraîchi à %s" % (len(rows), datetime.now().strftime("%H:%M:%S")))
+
+            root.after(0, apply)
+            if not args.once:
+                root.after(max(2, args.refresh) * 1000, refresh)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    refresh()
+    if args.once:
+        root.after(1500, root.destroy)
+    root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
