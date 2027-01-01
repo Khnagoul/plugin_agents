@@ -1,4 +1,5 @@
 import argparse
+import os
 import sys
 import threading
 
@@ -39,6 +40,19 @@ def main(argv=None):
             return 1
         print(render_text(rows))
         return 0
+
+    lock_path = os.path.join(os.path.expanduser("~"), ".agent-monitor.lock")
+    if os.path.exists(lock_path):
+        try:
+            with open(lock_path) as handle:
+                pid = int(handle.read().strip())
+            os.kill(pid, 0)
+            print("Une fenêtre du moniteur est déjà ouverte (pid %d)." % pid)
+            return 0
+        except (ValueError, ProcessLookupError, PermissionError, OSError):
+            pass
+    with open(lock_path, "w") as handle:
+        handle.write(str(os.getpid()))
 
     import tkinter as tk
     from tkinter import ttk
@@ -89,6 +103,10 @@ def main(argv=None):
     if args.once:
         root.after(1500, root.destroy)
     root.mainloop()
+    try:
+        os.remove(lock_path)
+    except OSError:
+        pass
     return 0
 
 
